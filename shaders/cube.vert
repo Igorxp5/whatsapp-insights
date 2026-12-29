@@ -10,10 +10,14 @@ layout(push_constant) uniform PushConstants {
     mat4 proj;
 } push;
 
-layout(location = 0) out vec3 outColor;
+layout(location = 0) out vec3 outWorldPosition;
+layout(location = 1) out vec3 outWorldNormal;
+layout(location = 2) out vec3 outColor;
 
 void main() {
-    gl_Position = push.proj * push.view * push.model * vec4(inPosition, 1.0);
-    // T0 placeholder: passthrough colour. T2 adds world-space normal/position.
+    vec4 worldPosition = push.model * vec4(inPosition, 1.0);
+    outWorldPosition = worldPosition.xyz;
+    outWorldNormal = mat3(push.model) * inNormal;
     outColor = inColor;
+    gl_Position = push.proj * push.view * worldPosition;
 }
