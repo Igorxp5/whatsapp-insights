@@ -222,7 +222,7 @@ std::size_t selectDevice(const std::vector<EnumeratedDevice>& devices,
                          VkInstance instance) {
     const std::vector<DeviceInfo> infos = deviceInfos(devices);
     auto failWithList = [&](const std::string& reason) -> std::size_t {
-        printDeviceList(infos);
+        // The list travels in the exception; main() prints it once.
         fail(reason + "\n" + formatDeviceList(infos));
     };
 
