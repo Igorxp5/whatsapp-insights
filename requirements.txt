@@ -3,6 +3,7 @@ chardet==3.0.4
 idna==2.8
 lxml
 numpy
+opencv-python==5.1.0.95
 Pillow==9.3.0
 pycryptodome==3.10.1
 python-dateutil==2.8.2
