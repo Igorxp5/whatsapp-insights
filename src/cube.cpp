@@ -1,8 +1,113 @@
 #include "cube.h"
 
 namespace cube {
+namespace {
 
-// T0 stub: no geometry yet. T1 implements the 26 cubies + 54 stickers.
-Mesh buildCubeMesh() { return Mesh{}; }
+// One axis-aligned face. (u, v, normal) is a right-handed triple
+// (u x v == normal), so corners emitted as
+//   -u-v, +u-v, +u+v, -u+v
+// wind counter-clockwise when viewed from outside the face.
+struct FaceDef {
+    std::array<float, 3> normal;
+    std::array<float, 3> u;
+    std::array<float, 3> v;
+    std::array<float, 3> color;  // sticker colour; boxes use black
+};
+
+constexpr std::array<float, 3> kBlack{0.0f, 0.0f, 0.0f};
+
+constexpr std::array<FaceDef, 6> kFaces{{
+    // +X right: green
+    FaceDef{{1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f},
+            {0.0f, 1.0f, 0.0f}},
+    // -X left: blue
+    FaceDef{{-1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f},
+            {0.0f, 0.0f, 1.0f}},
+    // +Y top: white
+    FaceDef{{0.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -1.0f},
+            {1.0f, 1.0f, 1.0f}},
+    // -Y bottom: yellow
+    FaceDef{{0.0f, -1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f},
+            {1.0f, 1.0f, 0.0f}},
+    // +Z front: red
+    FaceDef{{0.0f, 0.0f, 1.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
+            {1.0f, 0.0f, 0.0f}},
+    // -Z back: orange
+    FaceDef{{0.0f, 0.0f, -1.0f}, {-1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
+            {1.0f, 0.5f, 0.0f}},
+}};
+
+// Appends one quad (4 vertices, no index buffer) for a face of a cubie.
+// `offset` is the distance from the cubie centre along the face normal
+// (0.5 for the box face, 0.501 for a sticker) and `half` is the half
+// extent of the quad in the tangent directions.
+void appendQuad(std::vector<Vertex>& vertices,
+                const std::array<float, 3>& center, const FaceDef& face,
+                float offset, float half, const std::array<float, 3>& color) {
+    const std::array<float, 3> base{center[0] + face.normal[0] * offset,
+                                    center[1] + face.normal[1] * offset,
+                                    center[2] + face.normal[2] * offset};
+    // Signs for (-u-v, +u-v, +u+v, -u+v), in CCW order about the normal.
+    constexpr std::array<std::array<float, 2>, 4> signs{{
+        {-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f},
+    }};
+    for (const auto& sign : signs) {
+        Vertex vert;
+        vert.position = {base[0] + face.u[0] * sign[0] * half +
+                             face.v[0] * sign[1] * half,
+                         base[1] + face.u[1] * sign[0] * half +
+                             face.v[1] * sign[1] * half,
+                         base[2] + face.u[2] * sign[0] * half +
+                             face.v[2] * sign[1] * half};
+        vert.normal = face.normal;
+        vert.color = color;
+        vertices.push_back(vert);
+    }
+}
+
+}  // namespace
+
+Mesh buildCubeMesh() {
+    Mesh mesh;
+    // Upper bound: 26 cubies x 6 faces x 4 vertices + 54 stickers x 4.
+    mesh.vertices.reserve(26 * 24 + 54 * 4);
+
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            for (int z = -1; z <= 1; ++z) {
+                if (x == 0 && y == 0 && z == 0) {
+                    continue;  // invisible centre core
+                }
+                const std::array<float, 3> center{static_cast<float>(x),
+                                                  static_cast<float>(y),
+                                                  static_cast<float>(z)};
+
+                // Black plastic box: half-extent 0.5, so the whole cube
+                // spans -1.5..+1.5.
+                for (const FaceDef& face : kFaces) {
+                    appendQuad(mesh.vertices, center, face, 0.5f, 0.5f, kBlack);
+                }
+                ++mesh.cubieCount;
+
+                // Sticker on every exposed face (cubie coordinate +/-1
+                // along the face normal), inset by half-extent 0.42 and
+                // offset 0.501 along the normal, just above the box face.
+                for (const FaceDef& face : kFaces) {
+                    const float coord = center[0] * face.normal[0] +
+                                        center[1] * face.normal[1] +
+                                        center[2] * face.normal[2];
+                    if (coord == 1.0f) {
+                        appendQuad(mesh.vertices, center, face, 0.501f, 0.42f,
+                                   face.color);
+                        ++mesh.stickerCount;
+                    }
+                }
+            }
+        }
+    }
+
+    // Triangle soup: vertices are duplicated per quad, indices stay empty.
+    return mesh;
+}
 
 }  // namespace cube
