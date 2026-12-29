@@ -37,7 +37,11 @@ constexpr std::array<FaceDef, 6> kFaces{{
             {1.0f, 0.5f, 0.0f}},
 }};
 
-// Appends one quad (4 vertices, no index buffer) for a face of a cubie.
+// Appends one quad as two triangles (6 vertices, no index buffer) for a
+// face of a cubie. The pipeline uses VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+// so a 4-vertex quad would be drawn as a single triangle plus a stray
+// cross-face triangle built from the leftover vertex; every quad must be
+// expanded to the triangles (0,1,2) and (0,2,3).
 // `offset` is the distance from the cubie centre along the face normal
 // (0.5 for the box face, 0.501 for a sticker) and `half` is the half
 // extent of the quad in the tangent directions.
@@ -51,26 +55,32 @@ void appendQuad(std::vector<Vertex>& vertices,
     constexpr std::array<std::array<float, 2>, 4> signs{{
         {-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f},
     }};
-    for (const auto& sign : signs) {
-        Vertex vert;
-        vert.position = {base[0] + face.u[0] * sign[0] * half +
-                             face.v[0] * sign[1] * half,
-                         base[1] + face.u[1] * sign[0] * half +
-                             face.v[1] * sign[1] * half,
-                         base[2] + face.u[2] * sign[0] * half +
-                             face.v[2] * sign[1] * half};
-        vert.normal = face.normal;
-        vert.color = color;
-        vertices.push_back(vert);
+    std::array<Vertex, 4> corners{};
+    for (std::size_t i = 0; i < signs.size(); ++i) {
+        const auto& sign = signs[i];
+        corners[i].position = {base[0] + face.u[0] * sign[0] * half +
+                                   face.v[0] * sign[1] * half,
+                               base[1] + face.u[1] * sign[0] * half +
+                                   face.v[1] * sign[1] * half,
+                               base[2] + face.u[2] * sign[0] * half +
+                                   face.v[2] * sign[1] * half};
+        corners[i].normal = face.normal;
+        corners[i].color = color;
     }
+    vertices.push_back(corners[0]);
+    vertices.push_back(corners[1]);
+    vertices.push_back(corners[2]);
+    vertices.push_back(corners[0]);
+    vertices.push_back(corners[2]);
+    vertices.push_back(corners[3]);
 }
 
 }  // namespace
 
 Mesh buildCubeMesh() {
     Mesh mesh;
-    // Upper bound: 26 cubies x 6 faces x 4 vertices + 54 stickers x 4.
-    mesh.vertices.reserve(26 * 24 + 54 * 4);
+    // Upper bound: 26 cubies x 6 faces x 6 vertices + 54 stickers x 6.
+    mesh.vertices.reserve(26 * 36 + 54 * 6);
 
     for (int x = -1; x <= 1; ++x) {
         for (int y = -1; y <= 1; ++y) {
@@ -106,7 +116,7 @@ Mesh buildCubeMesh() {
         }
     }
 
-    // Triangle soup: vertices are duplicated per quad, indices stay empty.
+    // Triangle soup: 6 vertices per quad, indices stay empty.
     return mesh;
 }
 
